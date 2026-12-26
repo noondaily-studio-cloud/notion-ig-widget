@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notion IG Feed Widget</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --text: #111111;
+    --subtext: #737373;
+    --border: #e5e5e5;
+    --card-bg: #f8f9fa;
+    --modal-bg: #ffffff;
+    --accent: #0095f6;
+  }
+  [data-theme="dark"] {
+    --bg: #0f0f0f;
+    --text: #f5f5f5;
+    --subtext: #a3a3a3;
+    --border: #262626;
+    --card-bg: #1a1a1a;
+    --modal-bg: #181818;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { background: var(--bg); color: var(--text); transition: 0.2s; padding: 14px; max-width: 580px; margin: 0 auto; }
+
+  /* Toolbar */
+  .toolbar { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--border); margin-bottom: 14px; justify-content: space-between; align-items: center; }
+  .btn-group { display: flex; gap: 4px; flex-wrap: wrap; }
+  button { background: var(--card-bg); color: var(--text); border: 1px solid var(--border); padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 500; cursor: pointer; transition: 0.15s; }
+  button:hover, button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary-btn { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+
+  /* Profile */
+  .profile { display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }
+  .avatar { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; border: 1px solid var(--border); cursor: pointer; flex-shrink: 0; }
+  .stats-box { flex: 1; }
+  .username { font-size: 17px; font-weight: 600; margin-bottom: 6px; display: inline-block; }
+  .stats { display: flex; gap: 16px; font-size: 12px; color: var(--subtext); }
+  .stat-item span { font-weight: 700; display: block; font-size: 14px; color: var(--text); }
+  .bio { font-size: 12.5px; line-height: 1.45; margin-bottom: 14px; white-space: pre-wrap; }
+  [contenteditable="true"]:focus { outline: 1px dashed var(--accent); border-radius: 3px; padding: 0 2px; }
+
+  /* Highlights */
+  .highlights { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 12px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
+  .hl-item { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 58px; flex-shrink: 0; cursor: pointer; }
+  .hl-circle { width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--border); padding: 2px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .hl-circle img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+  .hl-title { font-size: 10.5px; text-align: center; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Grid */
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+  .grid-item { position: relative; width: 100%; overflow: hidden; background: var(--card-bg); cursor: grab; }
+  .grid-item.ratio-1-1 { aspect-ratio: 1 / 1; }
+  .grid-item.ratio-4-5 { aspect-ratio: 4 / 5; }
+  .grid-item.ratio-3-4 { aspect-ratio: 3 / 4; }
+  .grid-item img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  .grid-item.dragging { opacity: 0.4; }
+
+  /* Modals */
+  .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 100; align-items: center; justify-content: center; padding: 16px; }
+  .modal.open { display: flex; }
+  .modal-card { background: var(--modal-bg); color: var(--text); width: 100%; max-width: 400px; border-radius: 12px; overflow: hidden; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+  .modal-header { padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 14px; }
+  
+  /* Setup Wizard */
+  .setup-body { padding: 16px; overflow-y: auto; font-size: 12.5px; line-height: 1.5; }
+  .step-box { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 12px; }
+  .step-title { font-weight: 700; margin-bottom: 4px; color: var(--accent); }
+  .setup-body input { width: 100%; padding: 7px 10px; margin-top: 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font-size: 12px; }
+  .copy-link-box { background: rgba(0, 149, 246, 0.1); border: 1px dashed var(--accent); padding: 10px; border-radius: 8px; margin-top: 10px; text-align: center; }
+
+  /* Post Detail */
+  .modal-img-wrap { width: 100%; max-height: 52vh; background: #000; display: flex; align-items: center; justify-content: center; }
+  .modal-img-wrap img { max-width: 100%; max-height: 52vh; object-fit: contain; }
+  .modal-body { padding: 12px 14px; overflow-y: auto; font-size: 13px; }
+  .actions { display: flex; justify-content: space-between; margin-bottom: 8px; }
+  .actions-left { display: flex; gap: 14px; }
+  .icon-btn { background: none; border: none; padding: 0; color: var(--text); cursor: pointer; }
+  .likes-text { font-weight: 700; margin-bottom: 6px; }
+  .caption-text { line-height: 1.45; margin-bottom: 8px; white-space: pre-wrap; }
+  .date-text { font-size: 11px; color: var(--subtext); }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <div class="btn-group">
+    <button onclick="setRatio('1-1')" id="r-1-1" class="active">1:1</button>
+    <button onclick="setRatio('4-5')" id="r-4-5">4:5</button>
+    <button onclick="setRatio('3-4')" id="r-3-4">3:4</button>
+  </div>
+  <div class="btn-group">
+    <button onclick="toggleTheme()" id="btnTheme">🌓</button>
+    <button onclick="syncNotion()" id="btnSync">🔄 Sync</button>
+    <button class="primary-btn" onclick="openSetup()" id="btnSetup">⚙️ Connect Notion</button>
+    <button onclick="exportData()" title="Backup JSON">💾</button>
+    <button onclick="document.getElementById('importFile').click()" title="Restore JSON">📂</button>
+    <input type="file" id="importFile" hidden accept=".json" onchange="importData(event)">
+  </div>
+</div>
+
+<div class="profile">
+  <img src="https://unsplash.com" alt="Avatar" class="avatar" id="avatarImg" onclick="changeAvatar()">
+  <div class="stats-box">
+    <div class="username" contenteditable="true" id="username" onblur="saveProfile()">studio.aesthetic</div>
+    <div class="stats">
+      <div class="stat-item"><span contenteditable="true" id="postCount" onblur="saveProfile()">6</span>Posts</div>
+      <div class="stat-item"><span contenteditable="true" id="followerCount" onblur="saveProfile()">12.4K</span>Followers</div>
+      <div class="stat-item"><span contenteditable="true" id="followingCount" onblur="saveProfile()">284</span>Following</div>
+    </div>
+  </div>
+</div>
+
+<div class="bio" contenteditable="true" id="bioText" onblur="saveProfile()">✨ Minimalist Visual & Brand Studio
+Click any text or avatar to customize • Click "Connect Notion" to link your database</div>
+
+<div class="highlights" id="highlightsWrap"></div>
+<div class="grid" id="feedGrid"></div>
+
+<!-- Setup Wizard Modal -->
+<div class="modal" id="setupModal" onclick="if(event.target.id==='setupModal') closeSetup()">
+  <div class="modal-card">
+    <div class="modal-header">
+      <span>🔗 Connect Your Notion Database</span>
+      <button onclick="closeSetup()">✕</button>
+    </div>
+    <div class="setup-body">
+      <div class="step-box">
+        <div class="step-title">Step 1: Get Notion Integration Token</div>
+        Create a free internal integration at <a href="https://notion.so" target="_blank" style="color:var(--accent);">Notion Integrations</a>, copy the Secret Token, and connect it to your duplicated database via <b>••• → Connections</b>.
+        <input type="password" id="inputToken" placeholder="Paste secret_xxxxxxxxxxxx here">
+      </div>
+
+      <div class="step-box">
+        <div class="step-title">Step 2: Paste Your Database Link</div>
+        Open your duplicated Notion database page, click <b>Share → Copy link</b>, and paste the full URL below (we will extract the ID automatically).
+        <input type="text" id="inputDbUrl" placeholder="https://notion.so...">
+      </div>
+
+      <button class="primary-btn" style="width:100%; padding:9px; font-size:13px;" onclick="connectAndSave()">Save & Sync My Feed</button>
+
+      <div class="copy-link-box" id="permanentLinkBox" style="display:none;">
+        <div style="font-weight:600; margin-bottom:4px;">✅ Connected! Save Your Permanent URL</div>
+        <div style="font-size:11px; color:var(--subtext); margin-bottom:8px;">Copy this personalized link and re-embed it in Notion so your settings never reset.</div>
+        <button class="primary-btn" onclick="copyPermanentUrl()">📋 Copy Permanent Embed Link</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Post Detail Modal -->
+<div class="modal" id="postModal" onclick="if(event.target.id==='postModal') document.getElementById('postModal').classList.remove('open')">
+  <div class="modal-card">
+    <div class="modal-header">
+      <span id="modalUser">studio.aesthetic</span>
+      <button onclick="document.getElementById('postModal').classList.remove('open')">✕</button>
+    </div>
+    <div class="modal-img-wrap"><img id="modalImg" src="" alt=""></div>
+    <div class="modal-body">
+      <div class="actions">
+        <div class="actions-left">
+          <button class="icon-btn" onclick="toggleLike()"><svg id="likeIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg></button>
+          <button class="icon-btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg></button>
+          <button class="icon-btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg></button>
+        </div>
+        <button class="icon-btn" onclick="toggleSave()"><svg id="saveIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg></button>
+      </div>
+      <div class="likes-text"><span id="modalLikes">0</span> likes · <span id="modalComments">0</span> comments</div>
+      <div class="caption-text"><strong id="modalCaptionUser"></strong> <span id="modalCaption"></span></div>
+      <div class="date-text" id="modalDate"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ⚠️ 替換成你部署的 Cloudflare Worker 網址
+  const WORKER_ENDPOINT = "https://notion-ig-bridge.noondaily-studio.workers.dev/";
+
+  let state = {
+    token: "",
+    dbId: "",
+    theme: "light",
+    ratio: "4-5",
+    profile: {
+      avatar: "https://unsplash.com",
+      username: "studio.aesthetic",
+      posts: "6",
+      followers: "12.4K",
+      following: "284",
+      bio: "✨ Minimalist Visual & Brand Studio\nClick any text or avatar to customize • Click \"Connect Notion\" to link your database"
+    },
+    highlights: [
+      { title: "Services", img: "https://unsplash.com" },
+      { title: "Portfolio", img: "https://unsplash.com" },
+      { title: "Reviews", img: "https://unsplash.com" }
+    ],
+    posts: [
+      { id: "d1", image: "https://unsplash.com", caption: "Welcome to your Notion IG Feed Planner! Drag and drop posts to preview your aesthetic grid.", likes: 342, comments: 18, date: "2026-12-26" },
+      { id: "d2", image: "https://unsplash.com", caption: "Switch seamlessly between 1:1, 4:5, and 3:4 aspect ratios.", likes: 289, comments: 12, date: "2026-12-25" },
+      { id: "d3", image: "https://unsplash.com", caption: "Click any post to open the full preview modal with likes, comments, and captions.", likes: 415, comments: 24, date: "2026-12-24" },
+      { id: "d4", image: "https://unsplash.com", caption: "Supports both Light and Dark mode to match your Notion workspace.", likes: 198, comments: 9, date: "2026-12-23" },
+      { id: "d5", image: "https://unsplash.com", caption: "Click 'Connect Notion' at the top right to sync your own database.", likes: 512, comments: 31, date: "2026-12-22" },
+      { id: "d6", image: "https://unsplash.com", caption: "Plan your content effortlessly inside Notion.", likes: 276, comments: 15, date: "2026-12-21" }
+    ]
+  };
+  function init() {
+    const params = new URLSearchParams(window.location.search);
+    const saved = localStorage.getItem("etsy_notion_ig_v1");
+    if (saved) state = { ...state, ...JSON.parse(saved) };
+
+    if (params.get("t")) state.token = params.get("t");
+    if (params.get("d")) state.dbId = params.get("d");
+    if (params.get("u")) state.profile.username = params.get("u");
+    if (params.get("th")) state.theme = params.get("th");
+    if (params.get("r")) state.ratio = params.get("r");
+
+    document.documentElement.setAttribute("data-theme", state.theme);
+    renderProfile();
+    renderHighlights();
+    setRatio(state.ratio, false);
+    renderGrid();
+
+    if (state.token && state.dbId) {
+      document.getElementById("btnSetup").innerText = "⚙️ Settings";
+      document.getElementById("permanentLinkBox").style.display = "block";
+      syncNotion(true);
+    }
+  }
+
+  function saveState() {
+    localStorage.setItem("etsy_notion_ig_v1", JSON.stringify(state));
+  }
+
+  function extractDatabaseId(input) {
+    const clean = input.trim();
+    const match = clean.match(/([a-f0-9]{32})/i);
+    return match ? match[1] : null;
+  }
+
+  function openSetup() {
+    document.getElementById("inputToken").value = state.token || "";
+    document.getElementById("inputDbUrl").value = state.dbId || "";
+    document.getElementById("setupModal").classList.add("open");
+  }
+
+  function closeSetup() {
+    document.getElementById("setupModal").classList.remove("open");
+  }
+
+  async function connectAndSave() {
+    const token = document.getElementById("inputToken").value.trim();
+    const rawDb = document.getElementById("inputDbUrl").value.trim();
+    const dbId = extractDatabaseId(rawDb);
+
+    if (!token) return alert("Please enter your Notion Integration Token.");
+    if (!dbId) return alert("Invalid Notion Database URL or ID. Please paste the full link to your database.");
+
+    state.token = token;
+    state.dbId = dbId;
+    saveState();
+
+    const success = await syncNotion(false);
+    if (success) {
+      document.getElementById("btnSetup").innerText = "⚙️ Settings";
+      document.getElementById("permanentLinkBox").style.display = "block";
+    }
+  }
+
+  async function syncNotion(silent = false) {
+    if (!state.token || !state.dbId) {
+      if (!silent) openSetup();
+      return false;
+    }
+    const btn = document.getElementById("btnSync");
+    btn.innerText = "⏳...";
+
+    try {
+      const res = await fetch(WORKER_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: state.token, databaseId: state.dbId })
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        if (!silent) alert("Sync Error: " + (data.error || "Check your Token and Database connection."));
+        btn.innerText = "🔄 Sync";
+        return false;
+      }
+
+      if (data.posts) {
+        state.posts = data.posts;
+        state.profile.posts = data.posts.length.toString();
+        document.getElementById("postCount").innerText = state.profile.posts;
+        saveState();
+        renderGrid();
+      }
+      btn.innerText = "🔄 Sync";
+      return true;
+    } catch (e) {
+      if (!silent) alert("Network error. Please try again.");
+      btn.innerText = "🔄 Sync";
+      return false;
+    }
+  }
+
+  function copyPermanentUrl() {
+    const baseUrl = window.location.origin + window.location.pathname;
+    const url = new URL(baseUrl);
+    url.searchParams.set("t", state.token);
+    url.searchParams.set("d", state.dbId);
+    url.searchParams.set("u", state.profile.username);
+    url.searchParams.set("th", state.theme);
+    url.searchParams.set("r", state.ratio);
+
+    navigator.clipboard.writeText(url.toString()).then(() => {
+      alert("Permanent Embed Link copied! Paste it into Notion (/embed) to lock in your settings.");
+    });
+  }
+
+  function toggleTheme() {
+    state.theme = state.theme === "light" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", state.theme);
+    saveState();
+  }
+
+  function setRatio(ratio, save = true) {
+    state.ratio = ratio;
+    ["1-1", "4-5", "3-4"].forEach(r => document.getElementById("r-" + r).classList.remove("active"));
+    document.getElementById("r-" + ratio).classList.add("active");
+    renderGrid();
+    if (save) saveState();
+  }
+
+  function renderProfile() {
+    document.getElementById("avatarImg").src = state.profile.avatar;
+    document.getElementById("username").innerText = state.profile.username;
+    document.getElementById("postCount").innerText = state.profile.posts;
+    document.getElementById("followerCount").innerText = state.profile.followers;
+    document.getElementById("followingCount").innerText = state.profile.following;
+    document.getElementById("bioText").innerText = state.profile.bio;
+  }
+
+  function saveProfile() {
+    state.profile.username = document.getElementById("username").innerText;
+    state.profile.posts = document.getElementById("postCount").innerText;
+    state.profile.followers = document.getElementById("followerCount").innerText;
+    state.profile.following = document.getElementById("followingCount").innerText;
+    state.profile.bio = document.getElementById("bioText").innerText;
+    saveState();
+  }
+
+  function changeAvatar() {
+    const url = prompt("Enter new Avatar Image URL:", state.profile.avatar);
+    if (url) {
+      state.profile.avatar = url;
+      renderProfile();
+      saveState();
+    }
+  }
+
+  function renderHighlights() {
+    const wrap = document.getElementById("highlightsWrap");
+    wrap.innerHTML = state.highlights.map((hl, idx) => `
+      <div class="hl-item" onclick="editHighlight(${idx})">
+        <div class="hl-circle"><img src="${hl.img}" alt=""></div>
+        <div class="hl-title">${hl.title}</div>
+      </div>
+    `).join("") + `
+      <div class="hl-item" onclick="addHighlight()">
+        <div class="hl-circle" style="font-size:18px;">+</div>
+        <div class="hl-title">New</div>
+      </div>
+    `;
+  }
+
+  function editHighlight(idx) {
+    const title = prompt("Edit Highlight title (leave empty to delete):", state.highlights[idx].title);
+    if (title === null) return;
+    if (title.trim() === "") {
+      state.highlights.splice(idx, 1);
+    } else {
+      const img = prompt("Cover Image URL:", state.highlights[idx].img);
+      state.highlights[idx] = { title, img: img || state.highlights[idx].img };
+    }
+    renderHighlights();
+    saveState();
+  }
+
+  function addHighlight() {
+    const title = prompt("Highlight Title:", "New");
+    if (!title) return;
+    const img = prompt("Cover Image URL:", "https://unsplash.com");
+    state.highlights.push({ title, img: img || "https://unsplash.com" });
+    renderHighlights();
+    saveState();
+  }
+
+  let dragIdx = null;
+  function renderGrid() {
+    const grid = document.getElementById("feedGrid");
+    grid.innerHTML = "";
+    state.posts.forEach((post, index) => {
+      const div = document.createElement("div");
+      div.className = `grid-item ratio-${state.ratio}`;
+      div.draggable = true;
+      div.innerHTML = `<img src="${post.image}" alt="">`;
+      div.onclick = () => openModal(post);
+      div.ondragstart = () => { dragIdx = index; div.classList.add("dragging"); };
+      div.ondragend = () => div.classList.remove("dragging");
+      div.ondragover = (e) => e.preventDefault();
+      div.ondrop = () => {
+        if (dragIdx === null || dragIdx === index) return;
+        const moved = state.posts.splice(dragIdx, 1)[0];
+        state.posts.splice(index, 0, moved);
+        saveState();
+        renderGrid();
+      };
+      grid.appendChild(div);
+    });
+  }
+
+  function openModal(post) {
+    document.getElementById("modalUser").innerText = state.profile.username;
+    document.getElementById("modalCaptionUser").innerText = state.profile.username;
+    document.getElementById("modalImg").src = post.image;
+    document.getElementById("modalLikes").innerText = post.likes;
+    document.getElementById("modalComments").innerText = post.comments;
+    document.getElementById("modalCaption").innerText = post.caption;
+    document.getElementById("modalDate").innerText = post.date;
+    document.getElementById("postModal").classList.add("open");
+  }
+
+  function toggleLike() {
+    const icon = document.getElementById("likeIcon");
+    const isLiked = icon.getAttribute("fill") === "#ed4956";
+    icon.setAttribute("fill", isLiked ? "none" : "#ed4956");
+    icon.setAttribute("stroke", isLiked ? "currentColor" : "#ed4956");
+  }
+
+  function toggleSave() {
+    const icon = document.getElementById("saveIcon");
+    const isSaved = icon.getAttribute("fill") === "currentColor";
+    icon.setAttribute("fill", isSaved ? "none" : "currentColor");
+  }
+
+  function exportData() {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "ig-feed-backup.json";
+    a.click();
+  }
+
+  function importData(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      state = JSON.parse(ev.target.result);
+      saveState();
+      init();
+    };
+    reader.readAsText(file);
+  }
+
+  init();
+</script>
+</body>
+</html>
